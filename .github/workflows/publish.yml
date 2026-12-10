@@ -1,0 +1,43 @@
+# Copie para .github/workflows/publish.yml num repositório GitHub PRIVADO (passo a passo em ATIVACAO_FINAL.md).
+#
+# Horários (UTC = Recife + 3 h). O GitHub avisa que execuções agendadas podem atrasar ou até ser descartadas
+# em horários de pico e recomenda evitar o minuto 00. Por isso cada horário de publicação recebe 6 execuções
+# (:07 e :37 durante 3 horas) — se uma atrasar ou falhar, a seguinte publica, dentro da tolerância de 3 h.
+#   07h Recife = 10 UTC · 12h = 15 UTC · 18h = 21 UTC · 21h = 00 UTC
+# Custo estimado (repo privado, GitHub Free, ~US$12 de uso incluído ≈ 2.000 min Linux/mês):
+#   24 execuções/dia × ~1 min + ~4 publicações/dia × ~4 min ≈ 1.200–1.300 min/mês → dentro da cota gratuita.
+#   Sem forma de pagamento cadastrada o GitHub BLOQUEIA ao atingir a cota (não cobra).
+name: publicar-reels
+on:
+  schedule:
+    - cron: "7,37 10,11,12 * * *"
+    - cron: "7,37 15,16,17 * * *"
+    - cron: "7,37 21,22,23 * * *"
+    - cron: "7,37 0,1,2 * * *"
+  workflow_dispatch: {}
+concurrency:            # nunca duas execuções ao mesmo tempo (a segunda espera a primeira terminar)
+  group: publicar-reels
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests==2.*
+      - run: python cloud/cloud_publisher.py
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SUPABASE_BUCKET: ${{ vars.SUPABASE_BUCKET }}
+          SUPABASE_PRIVATE_BUCKET: ${{ vars.SUPABASE_PRIVATE_BUCKET }}
+          GRAPH_VERSION: ${{ vars.GRAPH_VERSION }}
+          IG_AUTH_MODE: ${{ vars.IG_AUTH_MODE }}
+          PAUSED: ${{ vars.PAUSED }}
