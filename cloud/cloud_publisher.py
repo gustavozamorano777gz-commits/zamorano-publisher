@@ -150,7 +150,24 @@ def run(http=requests, now: datetime | None = None, sleep=time.sleep) -> dict:
         sb_put("state.json", state, http)
         return report
     token = current_token(state, http)
-    last = max([datetime.fromisoformat(v["at"]) for v in state["published"].values()] or [now - timedelta(days=1)])
+    # conferência só de leitura do token (não publica nada): token revogado é detectado mesmo com a fila vazia
+    try:
+        state["account"] = ig("GET", IG, token, http, fields="username").get("username")
+        state.pop("token_check_error", None)
+    except IGError as e:
+        if e.auth:
+            state["auth_error"] = str(e)
+            sb_put("state.json", state, http)
+            report["skipped"].append("token inválido")
+            return report
+        state["token_check_error"] = str(e)[:200]
+    except requests.RequestException as e:
+        state["token_check_error"] = f"rede: {str(e)[:150]}"
+    # intervalo mínimo também em relação ao que o PC publicou (queue.json "last_published_at", gravado pelo PC)
+    times = [datetime.fromisoformat(v["at"]) for v in state["published"].values()]
+    if queue.get("last_published_at"):
+        times.append(datetime.fromisoformat(queue["last_published_at"]))
+    last = max(times or [now - timedelta(days=1)])
     done = 0
     for it in sorted(queue.get("items", []), key=lambda x: x["publish_at"]):
         uid = it["uid"]
