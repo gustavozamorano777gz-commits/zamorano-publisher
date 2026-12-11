@@ -78,6 +78,15 @@ def sb_put(name: str, data: dict, http=requests):
         raise RuntimeError(f"Supabase PUT {name}: HTTP {r.status_code}")
 
 
+def sb_keepalive(http=requests) -> bool:
+    """Consulta leve à API do banco (PostgREST). O plano Free pausa projetos após 1 semana de inatividade
+    (supabase.com/pricing) sem definir o que conta como atividade; esta chamada a cada execução reduz o risco."""
+    try:
+        return http.get(f"{SB}/rest/v1/", headers=_h(), timeout=20).status_code == 200
+    except Exception:
+        return False
+
+
 def sb_delete_video(name: str, http=requests):
     try:
         http.delete(f"{SB}/storage/v1/object/{PUBLIC_BUCKET}", json={"prefixes": [name]}, headers=_h(), timeout=30)
@@ -136,6 +145,7 @@ def run(http=requests, now: datetime | None = None, sleep=time.sleep) -> dict:
         return report
     if not all([SB, KEY, IG]):
         raise SystemExit("Faltam secrets (IG_USER_ID, SUPABASE_URL, SUPABASE_SERVICE_KEY)")
+    report["supabase_keepalive"] = sb_keepalive(http)
     queue = sb_get("queue.json", http) or {"items": []}
     state = sb_get("state.json", http) or {}
     for k in ("published", "errors", "claims"):
